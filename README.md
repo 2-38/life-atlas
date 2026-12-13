@@ -28,7 +28,7 @@ Do not paste real coordinates, exports, deployment passwords, or Worker secrets 
 
 ## Quick start with synthetic data
 
-Requirements: Node.js 22+, npm, and Python 3.11+.
+Requirements: Node.js 22.19.0 or newer, npm, and Python 3.11+.
 
 ```bash
 npm ci

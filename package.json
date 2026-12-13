@@ -24,15 +24,15 @@
   },
   "portless": "location-atlas",
   "dependencies": {
-    "hono": "^4.12.31",
+    "hono": "^4.13.26",
     "leaflet": "^1.9.4"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.18.6",
-    "@cloudflare/workers-types": "^5.20260721.1",
-    "@types/node": "^26.1.1",
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10",
-    "wrangler": "^4.113.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.173.1"
   }
 }

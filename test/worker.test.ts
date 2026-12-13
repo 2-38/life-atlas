@@ -60,6 +60,17 @@ describe("Life Atlas Hono Worker", () => {
     expect(await data.text()).toBe("Unauthorized");
   });
 
+  it("connects login feedback to the password field only after a failed attempt", async () => {
+    const login = await SELF.fetch(ORIGIN + "/login", { headers: requestHeaders() });
+    expect(await login.text()).not.toContain('aria-describedby="login-feedback"');
+
+    const failed = await submitPassword("incorrect");
+    const html = await failed.text();
+    expect(failed.status).toBe(401);
+    expect(html).toMatch(/<input[^>]+id="password"[^>]+aria-describedby="login-feedback"/);
+    expect(html).toMatch(/<div[^>]+id="login-feedback"[^>]+role="alert"/);
+  });
+
   it("rejects cross-origin and oversized login submissions before password verification", async () => {
     const crossOrigin = await submitPassword(PASSWORD, "203.0.113.11", "https://attacker.example");
     expect(crossOrigin.status).toBe(403);
