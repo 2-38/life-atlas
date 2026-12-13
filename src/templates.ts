@@ -13,7 +13,7 @@ export function loginHtml(message = "", retryAfterSeconds?: number): string {
     ? `<p class="retry">次の試行まで約 ${Math.max(1, Math.ceil(retryAfterSeconds))} 秒です。</p>`
     : "";
   const alert = safeMessage
-    ? `<div class="alert" role="alert" aria-live="polite"><strong>${safeMessage}</strong>${retryText}</div>`
+    ? `<div class="alert" id="login-feedback" role="alert" aria-live="polite"><strong>${safeMessage}</strong>${retryText}</div>`
     : "";
 
   return `<!doctype html>
@@ -37,7 +37,7 @@ export function loginHtml(message = "", retryAfterSeconds?: number): string {
       ${alert}
       <form action="/login" method="post">
         <label for="password">アクセスパスワード</label>
-        <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required autofocus />
+        <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password"${safeMessage ? ' aria-describedby="login-feedback"' : ""} required autofocus />
         <button type="submit">地図を開く</button>
       </form>
       <p class="policy">日本国内限定 · パスワード照合は全体で1分に1回</p>
