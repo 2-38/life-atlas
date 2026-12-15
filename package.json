@@ -24,7 +24,7 @@
   },
   "portless": "location-atlas",
   "dependencies": {
-    "hono": "^4.13.26",
+    "hono": "^5.0.1",
     "leaflet": "^1.9.4"
   },
   "devDependencies": {
