@@ -150,6 +150,26 @@ describe("Life Atlas Hono Worker", () => {
     expect(payload.summary?.records).toBeGreaterThan(0);
   });
 
+  it("expires the login cookie on logout and keeps the redirect out of caches", async () => {
+    const login = await submitPassword(PASSWORD);
+    expect(login.status).toBe(303);
+    const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const logout = await SELF.fetch(`${ORIGIN}/logout`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { ...requestHeaders(), origin: ORIGIN, cookie },
+    });
+
+    expect(logout.status).toBe(303);
+    expect(logout.headers.get("location")).toBe("/");
+    expect(logout.headers.get("cache-control")).toContain("no-store");
+    const deletion = logout.headers.get("set-cookie");
+    expect(deletion).toMatch(/^__Host-life_atlas_session=;/);
+    const attributes = deletion!.split(";").slice(1).map((part) => part.trim().toLowerCase());
+    expect(attributes).toEqual(expect.arrayContaining(["max-age=0", "path=/", "secure"]));
+    expect(attributes.some((part) => /^domain\s*=/.test(part))).toBe(false);
+  });
+
   it("rejects a tampered session token", async () => {
     const login = await submitPassword(PASSWORD, "203.0.113.40");
     const cookie = login.headers.get("set-cookie")?.split(";", 1)[0];
