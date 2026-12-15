@@ -165,10 +165,9 @@ describe("Life Atlas Hono Worker", () => {
     expect(logout.headers.get("cache-control")).toContain("no-store");
     const deletion = logout.headers.get("set-cookie");
     expect(deletion).toMatch(/^__Host-life_atlas_session=;/);
-    expect(deletion).toContain("Max-Age=0");
-    expect(deletion).toContain("Path=/");
-    expect(deletion).toContain("Secure");
-    expect(deletion).not.toContain("Domain=");
+    const attributes = deletion!.split(";").slice(1).map((part) => part.trim().toLowerCase());
+    expect(attributes).toEqual(expect.arrayContaining(["max-age=0", "path=/", "secure"]));
+    expect(attributes.some((part) => /^domain\s*=/.test(part))).toBe(false);
   });
 
   it("rejects a tampered session token", async () => {
