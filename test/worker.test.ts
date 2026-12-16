@@ -170,6 +170,21 @@ describe("Life Atlas Hono Worker", () => {
     expect(attributes.some((part) => /^domain\s*=/.test(part))).toBe(false);
   });
 
+  it("keeps the session cookie intact on cross-origin logout", async () => {
+    const login = await submitPassword(PASSWORD);
+    expect(login.status).toBe(303);
+    const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    const logout = await SELF.fetch(`${ORIGIN}/logout`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { ...requestHeaders(), cookie, origin: "https://other.test" },
+    });
+    expect(logout.status).toBe(403);
+    expect(logout.headers.has("set-cookie")).toBe(false);
+    expect(logout.headers.get("cache-control")).toContain("no-store");
+  });
+
   it("rejects a tampered session token", async () => {
     const login = await submitPassword(PASSWORD, "203.0.113.40");
     const cookie = login.headers.get("set-cookie")?.split(";", 1)[0];
