@@ -224,4 +224,55 @@ describe("Life Atlas Hono Worker", () => {
     expect(withinWindow.retryAfterSeconds).toBe(1);
     expect(nextWindow).toEqual({ accepted: true, authenticated: true, retryAfterSeconds: 0 });
   });
+
+  it("rejects non-form login requests and invalid input lengths without consuming the global gate", async () => {
+    const clientIp = "203.0.113.50";
+    const wrongMedia = await SELF.fetch(`${ORIGIN}/login`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        ...requestHeaders("JP", clientIp),
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(wrongMedia.status).toBe(415);
+
+    const emptyAttempt = await submitPassword("", clientIp);
+    expect(emptyAttempt.status).toBe(400);
+
+    const oversizedAttempt = await submitPassword("x".repeat(129), clientIp);
+    expect(oversizedAttempt.status).toBe(400);
+
+    const valid = await submitPassword(PASSWORD, clientIp);
+    expect(valid.status).toBe(303);
+  });
+
+  it("redirects authenticated GET /login to / and rejects non-GET/HEAD on protected routes", async () => {
+    const htmlUnauthorized = await SELF.fetch(`${ORIGIN}/map`, {
+      headers: { ...requestHeaders("JP", "203.0.113.51"), accept: "text/html" },
+    });
+    expect(htmlUnauthorized.status).toBe(401);
+    expect(htmlUnauthorized.headers.get("cache-control")).toContain("no-store");
+    expect(await htmlUnauthorized.text()).toContain("Life Atlas");
+
+    const login = await submitPassword(PASSWORD, "203.0.113.51");
+    expect(login.status).toBe(303);
+    const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    const loginAgain = await SELF.fetch(`${ORIGIN}/login`, {
+      redirect: "manual",
+      headers: { ...requestHeaders("JP", "203.0.113.51"), cookie },
+    });
+    expect(loginAgain.status).toBe(303);
+    expect(loginAgain.headers.get("location")).toBe("/");
+
+    const postProtected = await SELF.fetch(`${ORIGIN}/data/location-data.json`, {
+      method: "POST",
+      headers: { ...requestHeaders("JP", "203.0.113.51"), cookie },
+    });
+    expect(postProtected.status).toBe(405);
+    expect(postProtected.headers.get("allow")).toBe("GET, HEAD");
+  });
 });
