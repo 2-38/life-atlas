@@ -213,6 +213,20 @@ describe("Life Atlas Hono Worker", () => {
     expect(response.headers.get("x-robots-tag")).toContain("noindex");
   });
 
+  it("rounds fractional retry delays up without extending a failed attempt's window", async () => {
+    const gate = env.LOGIN_GATE.getByName("failed-attempt-retry-rounding");
+    const start = 2_000_000;
+    const failed = await gate.attempt("wrong-password", start);
+    expect(failed.accepted).toBe(true);
+    expect(failed.authenticated).toBe(false);
+    for (const [elapsed, seconds] of [[1, 60], [999, 60], [1000, 59], [58999, 2], [59000, 1]] as const) {
+      const blocked = await gate.attempt(PASSWORD, start + elapsed);
+      expect(blocked.accepted).toBe(false);
+      expect(blocked.retryAfterSeconds).toBe(seconds);
+    }
+    expect((await gate.attempt(PASSWORD, start + 60000)).authenticated).toBe(true);
+  });
+
   it("persists the exact rolling window in the singleton Durable Object", async () => {
     const gate = env.LOGIN_GATE.getByName("controlled-time-window-test");
     const first = await gate.attempt(PASSWORD, 1_000_000);
