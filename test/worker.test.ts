@@ -150,6 +150,21 @@ describe("Life Atlas Hono Worker", () => {
     expect(payload.summary?.records).toBeGreaterThan(0);
   });
 
+  it("returns the same location metadata without the payload for HEAD", async () => {
+    const login = await submitPassword(PASSWORD);
+    const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const headers = { ...requestHeaders("JP"), cookie };
+    const url = `${ORIGIN}/data/location-data.json`;
+    const get = await SELF.fetch(url, { headers });
+    const head = await SELF.fetch(url, { headers, method: "HEAD" });
+    expect(get.status).toBe(200);
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-type")).toBe(get.headers.get("content-type"));
+    expect(head.headers.get("cache-control")).toContain("no-store");
+    expect((await get.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    expect((await head.arrayBuffer()).byteLength).toBe(0);
+  });
+
   it("expires the login cookie on logout and keeps the redirect out of caches", async () => {
     const login = await submitPassword(PASSWORD);
     expect(login.status).toBe(303);
