@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import { createSessionToken, verifySessionToken } from "../src/security";
 
 const ORIGIN = "https://life-atlas.test";
 const PASSWORD = ["test", "password", "fixture"].join("-");
@@ -303,5 +304,55 @@ describe("Life Atlas Hono Worker", () => {
     });
     expect(postProtected.status).toBe(405);
     expect(postProtected.headers.get("allow")).toBe("GET, HEAD");
+  });
+
+  it("rejects expired, rotated-secret, and malformed session tokens at the exact expiry boundary", async () => {
+    const issuedAt = 1_700_000_000_000;
+    const token = await createSessionToken(env.SESSION_SECRET, 300, issuedAt);
+    const parts = token.split(".");
+    expect(parts).toHaveLength(4);
+
+    const signPayload = async (payload: string) => {
+      const encoder = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        "raw",
+        encoder.encode(env.SESSION_SECRET),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+      );
+      const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
+      let binary = "";
+      for (const byte of signature) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
+    };
+    const shortNoncePayload = `${parts[1]}.shortnonce`;
+    const signedShortNonce = `v1.${shortNoncePayload}.${await signPayload(shortNoncePayload)}`;
+
+    expect(await verifySessionToken(token, env.SESSION_SECRET, issuedAt + 299_999)).toBe(true);
+    expect(await verifySessionToken(token, env.SESSION_SECRET, issuedAt + 300_000)).toBe(false);
+    expect(await verifySessionToken(token, `${env.SESSION_SECRET}-rotated`, issuedAt + 1_000)).toBe(false);
+    expect(await verifySessionToken(`v2.${parts.slice(1).join(".")}`, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
+    expect(await verifySessionToken(`${token}=`, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
+    expect(await verifySessionToken(signedShortNonce, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
+
+    const expiredToken = await createSessionToken(env.SESSION_SECRET, 300, Date.now() - 301_000);
+    const response = await SELF.fetch(`${ORIGIN}/data/location-data.json`, {
+      headers: {
+        ...requestHeaders("JP", "203.0.113.52"),
+        cookie: `__Host-life_atlas_session=${expiredToken}`,
+      },
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("clamps Retry-After to 60 seconds when the clock steps backward inside a gate window", async () => {
+    const gate = env.LOGIN_GATE.getByName("backward-clock-skew-test");
+    const first = await gate.attempt("wrong-password", 3_000_000);
+    expect(first).toEqual({ accepted: true, authenticated: false, retryAfterSeconds: 0 });
+
+    const skewed = await gate.attempt(PASSWORD, 2_990_000);
+    expect(skewed).toEqual({ accepted: false, authenticated: false, retryAfterSeconds: 60 });
   });
 });
