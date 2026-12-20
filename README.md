@@ -125,6 +125,14 @@ git diff --exit-code -- data/location-data.example.json
 
 See [DESIGN.md](DESIGN.md) for the request flow and data boundary.
 
+## Feedback & Feature Requests
+
+Both humans and AI agents can submit bug reports or feature requests through the unified intake (please do not include personal data, secrets, or credentials):
+
+- Guide & API spec: https://kan.2-38.com/en/feedback
+- Agent skill: https://kan.2-38.com/SKILL.md
+- Public MCP: `https://kan.2-38.com/mcp` (`get_feedback_challenge` → `submit_feedback` with `project: "kandotrun/life-atlas"`)
+
 ## License
 
 Life Atlas is MIT licensed © 2026 Kan Ninomiya.
