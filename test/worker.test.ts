@@ -312,12 +312,29 @@ describe("Life Atlas Hono Worker", () => {
     const parts = token.split(".");
     expect(parts).toHaveLength(4);
 
+    const signPayload = async (payload: string) => {
+      const encoder = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        "raw",
+        encoder.encode(env.SESSION_SECRET),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+      );
+      const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
+      let binary = "";
+      for (const byte of signature) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
+    };
+    const shortNoncePayload = `${parts[1]}.shortnonce`;
+    const signedShortNonce = `v1.${shortNoncePayload}.${await signPayload(shortNoncePayload)}`;
+
     expect(await verifySessionToken(token, env.SESSION_SECRET, issuedAt + 299_999)).toBe(true);
     expect(await verifySessionToken(token, env.SESSION_SECRET, issuedAt + 300_000)).toBe(false);
     expect(await verifySessionToken(token, `${env.SESSION_SECRET}-rotated`, issuedAt + 1_000)).toBe(false);
     expect(await verifySessionToken(`v2.${parts.slice(1).join(".")}`, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
     expect(await verifySessionToken(`${token}=`, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
-    expect(await verifySessionToken(`v1.${parts[1]}.shortnonce.${parts[3]}`, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
+    expect(await verifySessionToken(signedShortNonce, env.SESSION_SECRET, issuedAt + 1_000)).toBe(false);
 
     const expiredToken = await createSessionToken(env.SESSION_SECRET, 300, Date.now() - 301_000);
     const response = await SELF.fetch(`${ORIGIN}/data/location-data.json`, {
