@@ -70,9 +70,25 @@ def main() -> None:
         assert "https://*.basemaps.cartocdn.com" in csp
         assert "connect-src 'self'" in csp
 
+        head_status, head_headers, head_body = request(port, "HEAD", "/")
+        assert head_status == 200
+        assert head_body == b""
+        assert head_headers["Content-Length"] == str(len(body))
+
         status, headers, _ = request(port, "GET", "/data/location-data.json")
         assert status == 303
         assert headers["Location"] == "/"
+
+        for protected_path in ("/data/location-data.json", "/index.html"):
+            head_status, head_headers, head_body = request(port, "HEAD", protected_path)
+            assert head_status == 303, (protected_path, head_status)
+            assert head_headers["Location"] == "/"
+            assert head_headers["Content-Length"] == "0"
+            assert head_body == b""
+
+        head_health_status, _, head_health_body = request(port, "HEAD", "/healthz")
+        assert head_health_status == 200
+        assert head_health_body == b""
 
         wrong = urllib.parse.urlencode({"access_code": "wrong"})
         status, _, body = request(port, "POST", "/login", wrong)
@@ -93,6 +109,20 @@ def main() -> None:
         status, _, body = request(port, "GET", "/data/location-data.json", headers={"Cookie": cookie_pair})
         assert status == 200
         assert f'"recordCount":{expected_record_count}'.encode() in body
+
+        head_status, head_headers, head_body = request(
+            port, "HEAD", "/data/location-data.json", headers={"Cookie": cookie_pair}
+        )
+        assert head_status == 200
+        assert head_body == b""
+        assert head_headers["Content-Length"] == str(len(body))
+
+        logout_head_status, logout_head_headers, logout_head_body = request(
+            port, "HEAD", "/logout", headers={"Cookie": cookie_pair}
+        )
+        assert logout_head_status == 405
+        assert "Set-Cookie" not in logout_head_headers
+        assert logout_head_body == b""
 
         output = ""
         if process.stdout:
