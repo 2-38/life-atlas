@@ -74,13 +74,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except http.cookies.CookieError:
             return False
 
-    def _send_login(self, *, error: bool = False, status: int = 200) -> None:
+    def _send_login(self, *, error: bool = False, status: int = 200, send_body: bool = True) -> None:
         body = login_page(error)
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if send_body:
+            self.wfile.write(body)
+
+    def _send_healthz(self, *, send_body: bool = True) -> None:
+        body = b'{"ok":true,"service":"life-atlas"}\n'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if send_body:
+            self.wfile.write(body)
 
     def _redirect(self, location: str) -> None:
         self.send_response(303)
@@ -88,15 +98,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_HEAD(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/healthz":
+            self._send_healthz(send_body=False)
+            return
+        if path == "/styles.css":
+            super().do_HEAD()
+            return
+        if path == "/logout" and ACCESS_TOKEN:
+            self.send_response(405)
+            self.send_header("Allow", "GET")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if not self._authorized():
+            if path == "/":
+                self._send_login(send_body=False)
+            else:
+                self._redirect("/")
+            return
+        super().do_HEAD()
+
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/healthz":
-            body = b'{"ok":true,"service":"life-atlas"}\n'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_healthz()
             return
         if path == "/styles.css":
             super().do_GET()
