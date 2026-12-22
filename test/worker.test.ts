@@ -355,4 +355,71 @@ describe("Life Atlas Hono Worker", () => {
     const skewed = await gate.attempt(PASSWORD, 2_990_000);
     expect(skewed).toEqual({ accepted: false, authenticated: false, retryAfterSeconds: 60 });
   });
+
+  it("never caches sensitive HTML or location data via percent-encoded, clean-URL, or multi-slash paths", async () => {
+    const login = await submitPassword(PASSWORD, "203.0.113.60");
+    expect(login.status).toBe(303);
+    const cookie = login.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const headers = { ...requestHeaders("JP", "203.0.113.60"), cookie };
+
+    for (const path of [
+      "/%64ata/location-data.json",
+      "/data/%6cocation-data.json",
+      "//data/location-data.json",
+      "/%69ndex.html",
+      "/index",
+      "/nonexistent-route",
+    ]) {
+      const response = await SELF.fetch(`${ORIGIN}${path}`, { headers, redirect: "manual" });
+      expect(
+        response.headers.get("cache-control"),
+        `Cache-Control for ${path} (status ${response.status})`,
+      ).toContain("no-store");
+    }
+
+    for (const staticPath of ["/app.js", "/styles.css"]) {
+      const response = await SELF.fetch(`${ORIGIN}${staticPath}`, { headers });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, max-age=3600");
+    }
+  });
+
+  it("requires an exact form media type on POST /login and preserves cookie attributes on logout", async () => {
+    const spoofedType = await SELF.fetch(`${ORIGIN}/login`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        ...requestHeaders("JP", "203.0.113.61"),
+        origin: ORIGIN,
+        "content-type": "application/x-www-form-urlencoded-extra",
+      },
+      body: new URLSearchParams({ password: PASSWORD }).toString(),
+    });
+    expect(spoofedType.status).toBe(415);
+
+    const withCharset = await SELF.fetch(`${ORIGIN}/login`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        ...requestHeaders("JP", "203.0.113.61"),
+        origin: ORIGIN,
+        "content-type": "application/x-www-form-urlencoded; charset=utf-8",
+      },
+      body: new URLSearchParams({ password: PASSWORD }).toString(),
+    });
+    expect(withCharset.status).toBe(303);
+    const cookie = withCharset.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    const logout = await SELF.fetch(`${ORIGIN}/logout`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { ...requestHeaders("JP", "203.0.113.61"), origin: ORIGIN, cookie },
+    });
+    expect(logout.status).toBe(303);
+    const deletion = logout.headers.get("set-cookie")!;
+    const attributes = deletion.split(";").slice(1).map((part) => part.trim().toLowerCase());
+    expect(attributes).toEqual(
+      expect.arrayContaining(["max-age=0", "path=/", "secure", "httponly", "samesite=strict"]),
+    );
+  });
 });
