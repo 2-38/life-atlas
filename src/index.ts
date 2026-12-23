@@ -18,6 +18,12 @@ const GLOBAL_GATE_NAME = "life-atlas-global-password-gate-v1";
 const LOGIN_WINDOW_MILLISECONDS = 60_000;
 const MAXIMUM_LOGIN_BODY_BYTES = 512;
 const MAXIMUM_PASSWORD_CHARACTERS = 128;
+const CACHEABLE_STATIC_ASSET_PATHS = new Set([
+  "/styles.css",
+  "/app.js",
+  "/vendor/leaflet/leaflet.css",
+  "/vendor/leaflet/leaflet-src.esm.js",
+]);
 
 interface LoginAttemptResult {
   accepted: boolean;
@@ -199,8 +205,8 @@ app.post("/login", async (context) => {
     return context.html(loginHtml("認証リクエストを確認できません。"), 403);
   }
 
-  const contentType = context.req.header("content-type")?.toLowerCase() ?? "";
-  if (!contentType.startsWith("application/x-www-form-urlencoded")) {
+  const mediaType = (context.req.header("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  if (mediaType !== "application/x-www-form-urlencoded") {
     return context.html(loginHtml("認証リクエストの形式が正しくありません。"), 415);
   }
 
@@ -259,7 +265,12 @@ app.post("/login", async (context) => {
 app.post("/logout", async (context) => {
   noStore(context);
   if (!requestOriginIsSameOrigin(context.req.raw)) return context.text("Forbidden", 403);
-  deleteCookie(context, COOKIE_NAME, { path: "/", secure: true });
+  deleteCookie(context, COOKIE_NAME, {
+    path: "/",
+    httpOnly: true,
+    secure: true,
+    sameSite: "Strict",
+  });
   return context.redirect("/", 303);
 });
 
@@ -287,10 +298,11 @@ app.all("*", async (context) => {
   const response = new Response(assetResponse.body, assetResponse);
   response.headers.set("Vary", "Cookie");
 
-  if (assetUrl.pathname === "/index.html" || assetUrl.pathname.startsWith("/data/")) {
-    response.headers.set("Cache-Control", "private, no-store, max-age=0, no-transform");
-  } else {
+  if (assetResponse.status === 200 && CACHEABLE_STATIC_ASSET_PATHS.has(assetUrl.pathname)) {
     response.headers.set("Cache-Control", "private, max-age=3600");
+  } else {
+    response.headers.set("Cache-Control", "private, no-store, max-age=0, no-transform");
+    response.headers.set("Pragma", "no-cache");
   }
   return response;
 });
